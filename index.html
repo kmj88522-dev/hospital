@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#b91c1c">
+<title>이송병원 찾기</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --bg:#f4f4f5; --card:#fff; --line:#d4d4d8; --line2:#e4e4e7;
+  --fg:#18181b; --fg2:#52525b; --fg3:#71717a;
+  --red:#b91c1c; --redbg:#fef2f2; --redline:#fecaca;
+  --amber:#b45309; --amberbg:#fffbeb;
+  --green:#15803d; --greenbg:#f0fdf4;
+  --blue:#1d4ed8; --bluebg:#eff6ff;
+  --gray:#52525b; --graybg:#f4f4f5;
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#09090b; --card:#18181b; --line:#3f3f46; --line2:#27272a;
+    --fg:#fafafa; --fg2:#a1a1aa; --fg3:#71717a;
+    --red:#f87171; --redbg:#2a1214; --redline:#7f1d1d;
+    --amber:#fbbf24; --amberbg:#2a1f08;
+    --green:#4ade80; --greenbg:#0c2216;
+    --blue:#60a5fa; --bluebg:#0e1b33;
+    --gray:#a1a1aa; --graybg:#27272a;
+  }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%}
+body{
+  background:var(--bg); color:var(--fg);
+  font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",sans-serif;
+  font-size:16px; line-height:1.5; overscroll-behavior-y:contain;
+}
+button{font:inherit;color:inherit;background:none;border:none;padding:0;cursor:pointer}
+
+#app{display:flex;flex-direction:column;height:100%}
+
+header{
+  background:var(--card); border-bottom:1px solid var(--line2);
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 0; flex:none;
+}
+.hrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.htitle{font-size:17px;font-weight:700;letter-spacing:-.02em}
+.hstat{font-size:12.5px;color:var(--fg2);margin-top:2px}
+.hstat.warn{color:var(--amber);font-weight:600}
+.hstat.bad{color:var(--red);font-weight:600}
+#refresh{
+  display:flex;align-items:center;gap:5px;font-size:13px;font-weight:600;
+  border:1px solid var(--line);border-radius:9px;padding:8px 12px;color:var(--fg2);
+}
+#refresh:active{background:var(--graybg)}
+#refresh.busy{opacity:.5;pointer-events:none}
+
+#chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0 11px;scrollbar-width:none}
+#chips::-webkit-scrollbar{display:none}
+.chip{
+  flex:none;font-size:13.5px;font-weight:600;padding:8px 14px;border-radius:999px;
+  border:1px solid var(--line);color:var(--fg2);white-space:nowrap;
+}
+.chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.chip .n{font-weight:500;opacity:.65;margin-left:4px}
+
+#banner{
+  display:none;margin:10px 0 0;padding:10px 12px;border-radius:9px;
+  background:var(--amberbg);color:var(--amber);font-size:13px;font-weight:600;line-height:1.45;
+}
+
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#list{padding:0 0 12px}
+#map{height:100%;width:100%}
+.hidden{display:none !important}
+
+.card{
+  background:var(--card);border-bottom:1px solid var(--line2);
+  padding:13px 14px;
+}
+.card.stale{opacity:.5}
+.c-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.c-name{font-size:17px;font-weight:700;letter-spacing:-.02em;line-height:1.3}
+.c-dist{font-size:13.5px;color:var(--fg2);white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+.c-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.tag{font-size:12px;font-weight:600;padding:3px 8px;border-radius:6px;line-height:1.4}
+.t-red{background:var(--redbg);color:var(--red)}
+.t-amber{background:var(--amberbg);color:var(--amber)}
+.t-green{background:var(--greenbg);color:var(--green)}
+.t-blue{background:var(--bluebg);color:var(--blue)}
+.t-gray{background:var(--graybg);color:var(--gray)}
+.c-msg{
+  margin-top:8px;padding:8px 10px;border-radius:8px;
+  background:var(--redbg);border:1px solid var(--redline);
+  color:var(--red);font-size:13px;font-weight:600;line-height:1.5;
+}
+.c-msg .when{display:block;font-weight:500;opacity:.8;font-size:11.5px;margin-top:3px}
+.c-msg.expired{background:var(--graybg);border-color:var(--line2);color:var(--fg3)}
+.c-acts{display:flex;gap:8px;margin-top:11px}
+.act{
+  flex:1;text-align:center;font-size:14.5px;font-weight:700;padding:11px 0;border-radius:9px;
+  text-decoration:none;display:block;
+}
+.act-call{border:1px solid var(--line);color:var(--fg)}
+.act-call:active{background:var(--graybg)}
+.act-nav{background:var(--blue);color:#fff}
+.act-nav:active{filter:brightness(.9)}
+.act.off{opacity:.35;pointer-events:none}
+.c-addr{font-size:12.5px;color:var(--fg3);margin-top:6px;line-height:1.45}
+
+#empty{padding:48px 24px;text-align:center;color:var(--fg2);font-size:14.5px;line-height:1.6}
+
+nav{
+  flex:none;display:flex;background:var(--card);border-top:1px solid var(--line2);
+  padding-bottom:var(--safe-b);
+}
+nav button{flex:1;padding:12px 0;font-size:13.5px;font-weight:700;color:var(--fg3)}
+nav button.on{color:var(--fg)}
+
+.leaflet-popup-content{margin:10px 12px;font-size:14px}
+.mk{
+  border-radius:999px;border:2px solid #fff;padding:3px 9px;font-size:12px;font-weight:700;
+  color:#fff;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.4);
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="hrow">
+      <div>
+        <div class="htitle">이송병원 찾기</div>
+        <div class="hstat" id="stat">불러오는 중</div>
+      </div>
+      <button id="refresh">갱신</button>
+    </div>
+    <div id="banner"></div>
+    <div id="chips"></div>
+  </header>
+
+  <main>
+    <div id="list"></div>
+    <div id="map" class="hidden"></div>
+  </main>
+
+  <nav>
+    <button id="tab-list" class="on">목록</button>
+    <button id="tab-map">지도</button>
+  </nav>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const CONFIG = {
+  API: "https://egen-relay.kmj88522.workers.dev/hospitals",
+  AUTO_REFRESH_MS: 120000,
+  STALE_WARN_MIN: 30,
+  STALE_DIM_MIN: 120,
+  FALLBACK: { lat: 35.1595, lon: 126.8526 }
+};
+
+const MK = {
+  1:"[재관류중재술] 심근경색", 2:"[재관류중재술] 뇌경색",
+  3:"[뇌출혈수술] 거미막하출혈", 4:"[뇌출혈수술] 거미막하출혈 외",
+  5:"[대동맥응급] 흉부", 6:"[대동맥응급] 복부",
+  7:"[담낭담관질환] 담낭질환", 8:"[담낭담관질환] 담도포함질환",
+  9:"[복부응급수술] 비외상", 10:"[장중첩/폐색] 영유아",
+  11:"[응급내시경] 성인 위장관", 12:"[응급내시경] 영유아 위장관",
+  13:"[응급내시경] 성인 기관지", 14:"[응급내시경] 영유아 기관지",
+  15:"[저체중출생아] 집중치료", 16:"[산부인과응급] 분만",
+  17:"[산부인과응급] 산과수술", 18:"[산부인과응급] 부인과수술",
+  19:"[중증화상] 전문치료", 20:"[사지접합] 수족지접합",
+  21:"[사지접합] 수족지접합 외", 22:"[응급투석] HD",
+  23:"[응급투석] CRRT", 24:"[정신과적응급] 폐쇄병동입원",
+  25:"[안과적수술] 응급", 26:"[영상의학혈관중재] 성인",
+  27:"[영상의학혈관중재] 영유아", 28:"응급실 (gate keeper)"
+};
+
+const acceptsAny = (h, ids) => !!h.accept && ids.some(i => h.accept[i] === "Y");
+
+const CHIPS = [
+  { id:"all",   label:"전체",   test:() => true },
+  { id:"beds",  label:"병상",   test:h => h.beds && h.beds.er !== null && h.beds.er > 0 },
+  { id:"rep",   label:"재관류", test:h => acceptsAny(h,[1,2]),     show:[1,2] },
+  { id:"ich",   label:"뇌출혈", test:h => acceptsAny(h,[3,4]),     show:[3,4] },
+  { id:"endo",  label:"내시경", test:h => acceptsAny(h,[11,13]),   show:[11,13] },
+  { id:"ob",    label:"산부인과", test:h => acceptsAny(h,[16,17,18]), show:[16,17,18] },
+  { id:"peds",  label:"소아",   test:h => acceptsAny(h,[10,12,14,15,27]), show:[10,12,14,15,27] },
+  { id:"ct",    label:"CT",     test:h => h.beds && h.beds.ct === "Y" },
+  { id:"mri",   label:"MRI",    test:h => h.beds && h.beds.mri === "Y" }
+];
+
+const TIER = {
+  1:{ label:"권역센터", cls:"t-red",   color:"#b91c1c" },
+  2:{ label:"지역센터", cls:"t-amber", color:"#c2410c" },
+  3:{ label:"지역기관", cls:"t-blue",  color:"#a16207" },
+  4:{ label:"기타",     cls:"t-gray",  color:"#3f3f46" }
+};
+
+const S = { data:null, pos:null, filter:"all", view:"list", map:null, markers:null, busy:false };
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c =>
+  ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+
+function parseStamp(v) {
+  if (!v || !/^\d{12,14}$/.test(v)) return null;
+  const d = new Date(+v.slice(0,4), +v.slice(4,6)-1, +v.slice(6,8),
+                     +v.slice(8,10), +v.slice(10,12), +(v.slice(12,14) || 0));
+  return isNaN(d) ? null : d;
+}
+function minutesSince(d) { return d ? Math.floor((Date.now() - d.getTime()) / 60000) : null; }
+function ago(m) {
+  if (m === null) return "";
+  if (m < 1) return "방금";
+  if (m < 60) return m + "분 전";
+  const h = Math.floor(m / 60);
+  return h < 24 ? h + "시간 전" : Math.floor(h / 24) + "일 전";
+}
+function hhmm(d) {
+  return d ? String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0") : "";
+}
+function distKm(a, b) {
+  const R = 6371, rad = x => x * Math.PI / 180;
+  const dLa = rad(b.lat - a.lat), dLo = rad(b.lon - a.lon);
+  const s = Math.sin(dLa/2)**2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLo/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+
+function tmapUrl(h) {
+  const q = "goalname=" + encodeURIComponent(h.name) + "&goalx=" + h.lon + "&goaly=" + h.lat;
+  if (/android/i.test(navigator.userAgent)) {
+    return "intent://route?" + q + "#Intent;scheme=tmap;package=com.skt.skaf.l001mtm091;" +
+           "S.browser_fallback_url=" +
+           encodeURIComponent("https://www.google.com/maps/dir/?api=1&destination=" + h.lat + "," + h.lon) +
+           ";end";
+  }
+  return "tmap://route?" + q;
+}
+function navigate(h) {
+  const url = tmapUrl(h);
+  if (/android/i.test(navigator.userAgent)) { location.href = url; return; }
+  const t = setTimeout(() => {
+    location.href = "https://www.google.com/maps/dir/?api=1&destination=" + h.lat + "," + h.lon;
+  }, 1500);
+  window.addEventListener("pagehide", () => clearTimeout(t), { once:true });
+  location.href = url;
+}
+
+function bedTag(h) {
+  if (!h.beds || h.beds.er === null) return { cls:"t-gray", text:"병상정보 없음" };
+  const n = h.beds.er;
+  if (n > 3) return { cls:"t-green", text:"응급실 " + n };
+  if (n > 0) return { cls:"t-amber", text:"응급실 " + n };
+  return { cls:"t-red", text:"응급실 " + n };
+}
+
+function activeMsgs(h) {
+  return h.msgs.map(m => {
+    const to = parseStamp(m.to);
+    return { ...m, expired: !!to && to.getTime() < Date.now(), fromD: parseStamp(m.from), toD: to };
+  });
+}
+
+function visible() {
+  if (!S.data) return [];
+  const chip = CHIPS.find(c => c.id === S.filter) || CHIPS[0];
+  const origin = S.pos || CONFIG.FALLBACK;
+  return S.data.hospitals
+    .filter(chip.test)
+    .map(h => ({ ...h, _d: distKm(origin, { lat:h.lat, lon:h.lon }) }))
+    .sort((a, b) => a._d - b._d);
+}
+
+function renderChips() {
+  $("chips").innerHTML = CHIPS.map(c => {
+    const n = S.data ? S.data.hospitals.filter(c.test).length : 0;
+    return '<button class="chip' + (c.id === S.filter ? " on" : "") + '" data-id="' + c.id + '">' +
+           esc(c.label) + '<span class="n">' + n + '</span></button>';
+  }).join("");
+  [...$("chips").querySelectorAll(".chip")].forEach(b => {
+    b.onclick = () => { S.filter = b.dataset.id; renderChips(); renderList(); renderMap(); };
+  });
+}
+
+function renderStat() {
+  const el = $("stat");
+  if (!S.data) { el.textContent = "불러오는 중"; el.className = "hstat"; return; }
+  const stamps = S.data.hospitals.map(h => parseStamp(h.bedsAt)).filter(Boolean);
+  const newest = stamps.length ? new Date(Math.max(...stamps.map(d => d.getTime()))) : null;
+  const m = minutesSince(newest);
+  const loc = S.pos ? "현위치 기준" : "위치 미확인 · 광주 중심 기준";
+  if (newest) {
+    el.textContent = "병상 기준 " + hhmm(newest) + " · " + ago(m) + " · " + loc;
+    el.className = "hstat" + (m > CONFIG.STALE_DIM_MIN ? " bad" : m > CONFIG.STALE_WARN_MIN ? " warn" : "");
+  } else {
+    el.textContent = loc;
+    el.className = "hstat";
+  }
+}
+
+function renderBanner() {
+  const b = $("banner");
+  const errs = S.data && S.data.errors ? S.data.errors : [];
+  if (!errs.length) { b.style.display = "none"; return; }
+  b.style.display = "block";
+  b.textContent = "일부 정보를 못 받았습니다 — " + errs.slice(0, 2).join(" / ");
+}
+
+function cardHtml(h) {
+  const t = TIER[h.tier] || TIER[4];
+  const bt = bedTag(h);
+  const stamp = parseStamp(h.bedsAt);
+  const mins = minutesSince(stamp);
+  const stale = mins !== null && mins > CONFIG.STALE_DIM_MIN;
+
+  const tags = ['<span class="tag ' + t.cls + '">' + t.label + "</span>",
+                '<span class="tag ' + bt.cls + '">' + esc(bt.text) + "</span>"];
+
+  const chip = CHIPS.find(c => c.id === S.filter);
+  if (chip && chip.show && h.accept) {
+    chip.show.filter(i => h.accept[i] === "Y")
+      .forEach(i => tags.push('<span class="tag t-green">' + esc(MK[i].replace(/^\[.*?\]\s*/, "")) + "</span>"));
+  }
+  if (h.beds && h.beds.ct === "Y") tags.push('<span class="tag t-green">CT</span>');
+  if (h.beds && h.beds.mri === "Y") tags.push('<span class="tag t-green">MRI</span>');
+  if (stamp) tags.push('<span class="tag t-gray">기준 ' + hhmm(stamp) + " · " + ago(mins) + "</span>");
+
+  const msgs = activeMsgs(h).map(m => {
+    const when = m.fromD && m.toD ? hhmm(m.fromD) + " ~ " + hhmm(m.toD) : "";
+    return '<div class="c-msg' + (m.expired ? " expired" : "") + '">[' + esc(m.dept) + "] " + esc(m.text) +
+           (when ? '<span class="when">' + when + (m.expired ? " · 해제됨" : "") + "</span>" : "") + "</div>";
+  }).join("");
+
+  const tel = h.tel ? h.tel.replace(/[^0-9+]/g, "") : "";
+
+  return '<article class="card' + (stale ? " stale" : "") + '">' +
+    '<div class="c-top"><div class="c-name">' + esc(h.name) + "</div>" +
+    '<div class="c-dist">' + h._d.toFixed(1) + "km</div></div>" +
+    '<div class="c-tags">' + tags.join("") + "</div>" +
+    msgs +
+    '<div class="c-addr">' + esc(h.addr || "") + "</div>" +
+    '<div class="c-acts">' +
+      '<a class="act act-call' + (tel ? "" : " off") + '" href="tel:' + tel + '">전화</a>' +
+      '<button class="act act-nav" data-hpid="' + esc(h.hpid) + '">길찾기</button>' +
+    "</div></article>";
+}
+
+function renderList() {
+  const items = visible();
+  const el = $("list");
+  if (!items.length) {
+    el.innerHTML = '<div id="empty">' +
+      (S.data ? "조건에 맞는 병원이 없습니다.<br>필터를 넓혀보세요." : "데이터를 불러오는 중입니다.") + "</div>";
+    return;
+  }
+  el.innerHTML = items.map(cardHtml).join("");
+  [...el.querySelectorAll(".act-nav")].forEach(b => {
+    b.onclick = () => {
+      const h = S.data.hospitals.find(x => x.hpid === b.dataset.hpid);
+      if (h) navigate(h);
+    };
+  });
+}
+
+function ensureMap() {
+  if (S.map) return;
+  S.map = L.map("map", { zoomControl:false, attributionControl:true })
+    .setView([CONFIG.FALLBACK.lat, CONFIG.FALLBACK.lon], 11);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "&copy; OpenStreetMap"
+  }).addTo(S.map);
+  S.markers = L.layerGroup().addTo(S.map);
+}
+
+function renderMap() {
+  if (!S.map) return;
+  S.markers.clearLayers();
+  const items = visible();
+  items.forEach(h => {
+    const t = TIER[h.tier] || TIER[4];
+    const bt = bedTag(h);
+    const icon = L.divIcon({
+      className: "",
+      html: '<div class="mk" style="background:' + t.color + '">' + esc(h.name) + "</div>",
+      iconSize: null
+    });
+    L.marker([h.lat, h.lon], { icon })
+      .bindPopup("<b>" + esc(h.name) + "</b><br>" + esc(bt.text) + " · " + h._d.toFixed(1) + "km")
+      .addTo(S.markers);
+  });
+  if (S.pos) {
+    L.circleMarker([S.pos.lat, S.pos.lon], {
+      radius:8, color:"#fff", weight:3, fillColor:"#1d4ed8", fillOpacity:1
+    }).addTo(S.markers);
+  }
+  if (items.length) {
+    const b = L.latLngBounds(items.slice(0, 8).map(h => [h.lat, h.lon]));
+    if (S.pos) b.extend([S.pos.lat, S.pos.lon]);
+    S.map.fitBounds(b, { padding:[40, 40], maxZoom:14 });
+  }
+}
+
+function renderAll() { renderStat(); renderBanner(); renderChips(); renderList(); renderMap(); }
+
+function cacheSave(d) {
+  try { localStorage.setItem("egen:last", JSON.stringify({ at:Date.now(), d })); } catch (e) {}
+}
+function cacheLoad() {
+  try {
+    const raw = localStorage.getItem("egen:last");
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (e) { return null; }
+}
+
+async function load(manual) {
+  if (S.busy) return;
+  S.busy = true;
+  $("refresh").classList.add("busy");
+  $("refresh").textContent = "갱신 중";
+  try {
+    const res = await fetch(CONFIG.API, { cache:"no-store" });
+    if (!res.ok) throw new Error("서버 응답 " + res.status);
+    const d = await res.json();
+    if (!d.hospitals || !d.hospitals.length) throw new Error("병원 데이터가 비어 있습니다");
+    S.data = d;
+    cacheSave(d);
+    renderAll();
+  } catch (e) {
+    const cached = cacheLoad();
+    if (cached && !S.data) {
+      S.data = cached.d;
+      renderAll();
+      $("banner").style.display = "block";
+      $("banner").textContent = "연결 실패 — " + ago(minutesSince(new Date(cached.at))) + " 저장된 정보를 보고 있습니다";
+    } else {
+      $("banner").style.display = "block";
+      $("banner").textContent = "연결 실패 — " + e.message;
+      if (manual) renderList();
+    }
+  } finally {
+    S.busy = false;
+    $("refresh").classList.remove("busy");
+    $("refresh").textContent = "갱신";
+  }
+}
+
+function watchPos() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.watchPosition(
+    p => {
+      const next = { lat:p.coords.latitude, lon:p.coords.longitude };
+      const moved = !S.pos || distKm(S.pos, next) > 0.15;
+      S.pos = next;
+      if (moved) { renderStat(); renderList(); renderMap(); }
+    },
+    () => { renderStat(); },
+    { enableHighAccuracy:true, maximumAge:15000, timeout:10000 }
+  );
+}
+
+function setView(v) {
+  S.view = v;
+  $("tab-list").classList.toggle("on", v === "list");
+  $("tab-map").classList.toggle("on", v === "map");
+  $("list").classList.toggle("hidden", v !== "list");
+  $("map").classList.toggle("hidden", v !== "map");
+  if (v === "map") { ensureMap(); setTimeout(() => { S.map.invalidateSize(); renderMap(); }, 50); }
+}
+
+$("refresh").onclick = () => load(true);
+$("tab-list").onclick = () => setView("list");
+$("tab-map").onclick = () => setView("map");
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(false); });
+setInterval(() => { if (!document.hidden) load(false); }, CONFIG.AUTO_REFRESH_MS);
+
+const boot = cacheLoad();
+if (boot) { S.data = boot.d; renderAll(); }
+renderChips();
+watchPos();
+load(false);
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+name = "egen-relay"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# 배포 후 콘솔에 출력되는 주소를 app/index.html 의 CONFIG.API 에 넣으세요.
+#   https://egen-relay.<계정이름>.workers.dev/hospitals
+#
+# API 키는 파일에 넣지 말고 시크릿으로 등록합니다:
+#   npx wrangler secret put EGEN_KEY
